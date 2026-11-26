@@ -36,11 +36,16 @@ permissions:
 jobs:
   windows:
     name: Build Windows x64
-    runs-on: windows-latest
+    runs-on: windows-2022
 
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+
+      - name: Set up MSVC (x64)
+        uses: ilammy/msvc-dev-cmd@v1
+        with:
+          arch: x64
 
       - name: Install FBX SDK
         shell: bash
@@ -119,7 +124,9 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          cmake -S . -B build -G "Visual Studio 17 2022" -A x64 \
+          # cmake's VS generator sometimes cannot locate Visual Studio on hosted
+          # runners; Ninja with the MSVC environment above is deterministic.
+          cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release \
             -DFBX_SDK_ROOT="$(pwd)/libs/fbx-sdk"
 
       - name: Build (Release)
@@ -127,8 +134,8 @@ jobs:
         run: |
           set -euo pipefail
           cmake --build build --config Release \
-            --target FBX2Spine_CLI FBX2Spine_GUI -- -m
-          ls -la build/Release
+            --target FBX2Spine_CLI FBX2Spine_GUI
+          ls -la build
 
       - name: Package
         shell: bash
@@ -137,9 +144,10 @@ jobs:
           tag="${GITHUB_REF_NAME}"
           name="FBX2Spine-${tag}-win64"
           mkdir -p "dist/${name}/mapping" "dist/${name}/docs"
-          cp build/Release/FBX2Spine_CLI.exe  "dist/${name}/"
-          cp build/Release/FBX2Spine_GUI.exe  "dist/${name}/"
-          cp build/Release/libfbxsdk.dll      "dist/${name}/"
+          # Ninja places the outputs directly in build/ (no Release subfolder).
+          cp build/FBX2Spine_CLI.exe        "dist/${name}/"
+          cp build/FBX2Spine_GUI.exe        "dist/${name}/"
+          cp build/libfbxsdk.dll            "dist/${name}/"
           cp mapping/mixamo_mapping.txt       "dist/${name}/mapping/"
           cp README.md                        "dist/${name}/"
           cp docs/使用手册.md                  "dist/${name}/docs/"
