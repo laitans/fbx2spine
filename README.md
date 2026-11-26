@@ -1,5 +1,7 @@
 # FBX2Spine
 
+**简体中文** | [English](README.en.md)
+
 **把 FBX 3D 角色动画转换成 Spine 4.1 骨骼动画资源（`.json` + `.atlas` + `.png`）的 Windows 桌面工具，带 CLI、GUI 和离线预览播放器。**
 
 输入一个带蒙皮网格和动画的 `.fbx`（典型场景是 [Mixamo](https://www.mixamo.com/) 导出的角色），选定相机角度，FBX2Spine 会：
