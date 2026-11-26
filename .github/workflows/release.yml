@@ -3,13 +3,21 @@
 # Release for that tag.
 #
 # IMPORTANT — FBX SDK is proprietary and can NOT be committed to this repo or
-# downloaded from Autodesk without an account. The build needs:
-#   * secret FBX_SDK_URL    direct-download URL of a zip of your FBX SDK
-#                           install (e.g. "C:\Program Files\Autodesk\FBX\FBX SDK\2020.3.9"
-#                           zipped and uploaded to storage only you can read).
-#                           The zip must contain the SDK root (include/, lib/).
-#   * secret FBX_SDK_SHA256 (optional) sha256 of that zip, checked after download.
-# Set them in: repo Settings -> Secrets and variables -> Actions.
+# downloaded from Autodesk without an account, so CI needs private access to a
+# copy of the SDK. One-time setup (creates a private repo holding a minimal SDK
+# archive, a read-only deploy key for it, and stores the key + repo URL here):
+#
+#     python scripts/setup_fbx_sdk_secret.py
+#
+# which configures
+#   * secret   FBX_SDK_SSH_KEY  private half of the read-only deploy key
+#   * variable FBX_SDK_REPO     SSH URL of the private SDK repository, e.g.
+#                               git@github.com:<you>/fbx-sdk-private.git
+#
+# Alternative (no private repo): host a zip of your SDK install yourself
+# (it must contain the SDK root: include/, lib/) and set these secrets instead:
+#   * secret FBX_SDK_URL      direct-download URL of that zip
+#   * secret FBX_SDK_SHA256   (optional) sha256 of the zip, checked after download
 #
 # Trigger: push a tag, e.g.  git tag v3.1.0 && git push origin v3.1.0
 # Also runnable manually (workflow_dispatch) for testing; in that case the
@@ -37,40 +45,56 @@ jobs:
       - name: Install FBX SDK
         shell: bash
         env:
+          FBX_SDK_SSH_KEY: ${{ secrets.FBX_SDK_SSH_KEY }}
+          FBX_SDK_REPO: ${{ vars.FBX_SDK_REPO }}
           FBX_SDK_URL: ${{ secrets.FBX_SDK_URL }}
           FBX_SDK_SHA256: ${{ secrets.FBX_SDK_SHA256 }}
         run: |
           set -euo pipefail
-          if [ -z "${FBX_SDK_URL}" ]; then
-            echo "::error::Missing the FBX_SDK_URL repository secret."
-            echo "FBX SDK is proprietary and cannot be shipped with the repo."
-            echo "Zip your local FBX SDK install (the folder containing include/ and lib/),"
-            echo "upload it to private storage, and put the direct-download URL into the"
-            echo "FBX_SDK_URL secret (Settings -> Secrets and variables -> Actions)."
-            echo "Optionally set FBX_SDK_SHA256 to the zip's sha256 for verification."
-            exit 1
-          fi
-
-          echo "Downloading FBX SDK..."
-          curl -fSL --retry 3 -o fbx-sdk.zip "$FBX_SDK_URL"
-
-          if [ -n "${FBX_SDK_SHA256}" ]; then
-            echo "Verifying checksum..."
-            actual=$(sha256sum fbx-sdk.zip | cut -d' ' -f1)
-            if [ "$actual" != "$FBX_SDK_SHA256" ]; then
-              echo "::error::FBX SDK checksum mismatch: expected $FBX_SDK_SHA256, got $actual"
+          if [ -n "${FBX_SDK_SSH_KEY}" ] && [ -n "${FBX_SDK_REPO}" ]; then
+            # Recommended: private repository + read-only deploy key
+            # (set up once with `python scripts/setup_fbx_sdk_secret.py`).
+            echo "Fetching the FBX SDK from ${FBX_SDK_REPO}"
+            mkdir -p "$HOME/.ssh" && chmod 700 "$HOME/.ssh"
+            printf '%s\n' "$FBX_SDK_SSH_KEY" > "$HOME/.ssh/fbx_sdk_key"
+            chmod 600 "$HOME/.ssh/fbx_sdk_key"
+            ssh-keyscan github.com >> "$HOME/.ssh/known_hosts" 2>/dev/null || true
+            export GIT_SSH_COMMAND="ssh -i $HOME/.ssh/fbx_sdk_key -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes"
+            git clone --depth 1 "$FBX_SDK_REPO" fbx-sdk-repo
+            archive=$(find fbx-sdk-repo -maxdepth 2 -type f -name '*.zip' | head -n 1)
+            if [ -z "$archive" ]; then
+              echo "::error::No zip archive was found in ${FBX_SDK_REPO}"
               exit 1
             fi
+          elif [ -n "${FBX_SDK_URL}" ]; then
+            # Alternative: direct link to a privately hosted zip of the SDK
+            echo "Downloading the FBX SDK..."
+            curl -fSL --retry 3 -o fbx-sdk.zip "$FBX_SDK_URL"
+            if [ -n "${FBX_SDK_SHA256}" ]; then
+              echo "Verifying checksum..."
+              actual=$(sha256sum fbx-sdk.zip | cut -d' ' -f1)
+              if [ "$actual" != "$FBX_SDK_SHA256" ]; then
+                echo "::error::FBX SDK checksum mismatch: expected $FBX_SDK_SHA256, got $actual"
+                exit 1
+              fi
+            fi
+            archive=fbx-sdk.zip
+          else
+            echo "::error::CI has no way to get the FBX SDK (proprietary, not in the repo)."
+            echo "Run 'python scripts/setup_fbx_sdk_secret.py' once on a machine that has the"
+            echo "FBX SDK installed and is logged in to GitHub; it sets up everything."
+            echo "(Or set the FBX_SDK_URL secret to a privately hosted zip of the SDK.)"
+            exit 1
           fi
 
           rm -rf libs/fbx-sdk-tmp libs/fbx-sdk
           mkdir -p libs/fbx-sdk-tmp
-          7z x -y -olibs/fbx-sdk-tmp fbx-sdk.zip > /dev/null
+          7z x -y -olibs/fbx-sdk-tmp "$archive" > /dev/null
 
           # Locate the SDK root (the folder containing include/fbxsdk.h).
           header=$(find libs/fbx-sdk-tmp -type f -name fbxsdk.h | head -n 1)
           if [ -z "$header" ]; then
-            echo "::error::fbxsdk.h not found in the downloaded zip - is FBX_SDK_URL pointing at the FBX SDK zip?"
+            echo "::error::fbxsdk.h not found in the SDK archive"
             exit 1
           fi
           sdk_root=$(cd "$(dirname "$(dirname "$header")")" && pwd)

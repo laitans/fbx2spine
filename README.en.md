@@ -139,17 +139,26 @@ git push origin v3.1.0
 
 Archive contents: `FBX2Spine_CLI.exe`, `FBX2Spine_GUI.exe`, `libfbxsdk.dll` (must stay next to the executables at runtime), `mapping/mixamo_mapping.txt`, README files and the user manual.
 
-### One-time setup: the `FBX_SDK_URL` secret
+### One-time setup: give CI private access to the FBX SDK
 
-The FBX SDK is proprietary Autodesk software: it cannot go into the repository and there is no public download channel for CI. You therefore need to package your locally installed SDK, host it somewhere only you can reach, and store the direct link as a repository secret:
+The FBX SDK is proprietary Autodesk software: it cannot go into the repository and there is no public download channel for CI. On a machine that **has the FBX SDK installed and where `git push` can log in to GitHub**, run once:
 
-1. Zip your local SDK directory (the level containing `include/` and `lib/`, e.g. `C:\Program Files\Autodesk\FBX\FBX SDK\2020.3.9`).
-2. Upload it to private storage (a OneDrive / cloud-drive direct link, an S3 pre-signed URL, an asset of a private repository, …) — anything `curl` can download directly.
-3. In the repository: **Settings → Secrets and variables → Actions → New repository secret**, add:
-   - `FBX_SDK_URL`: direct link to the zip (**required**)
-   - `FBX_SDK_SHA256`: sha256 of the zip (optional, verified after download)
+```bat
+python scripts/setup_fbx_sdk_secret.py
+```
 
-Without the secret, CI fails in the very first step and prints these instructions. You can also run the whole pipeline from the **Actions** page with **Run workflow** (that only uploads the build as a workflow artifact; no Release is created).
+The script takes care of everything:
+
+1. builds a minimal archive from your local SDK install (headers + x64 import libraries + `libfbxsdk.dll`, about 40 MB);
+2. creates a **private** repository `fbx-sdk-private` under your GitHub account and pushes the archive there;
+3. registers a **read-only** deploy key for that private repository and stores the private half in this repository as the secret `FBX_SDK_SSH_KEY`;
+4. writes the private repository's URL into this repository's variable `FBX_SDK_REPO`.
+
+It uses the GitHub login that Git Credential Manager already stores on the machine. The login token is only used for the API requests of this one run — it is never printed, never written to disk and never handed to CI; CI only receives a read-only key that can read that single private repository. The script can be re-run safely; add `--dry-run` to see what it would do without touching GitHub. Further options (`--sdk-dir`, `--zip`, `--token-env`, …) are listed by `python scripts/setup_fbx_sdk_secret.py --help`.
+
+> Alternative: you can also zip the SDK directory yourself, host it in private storage, and set `FBX_SDK_URL` (direct link) plus `FBX_SDK_SHA256` (optional checksum) under **Settings → Secrets and variables → Actions**. The workflow supports both methods.
+
+Without any of this, CI fails in the very first step and points you to the script. You can also run the whole pipeline from the **Actions** page with **Run workflow** (that only uploads the build as a workflow artifact; no Release is created).
 
 ## Quick Start (CLI)
 
@@ -302,6 +311,8 @@ At runtime it writes `FBX2Spine_GUI_debug.log` (log) and `imgui.ini` (UI layout)
 fbx2spine/
 ├── CMakeLists.txt
 ├── run_build.py              :: CMake + Ninja build script (bypasses MSBuild)
+├── .github/workflows/release.yml :: release CI on tag (build -> package -> attach to Release)
+├── scripts/setup_fbx_sdk_secret.py :: one-time setup so CI can fetch the FBX SDK privately
 ├── src/
 │   ├── App/                  :: entry points: CLI (main.cpp), GUI (GUI.cpp), 3D preview (PreviewRenderer.cpp)
 │   ├── Core/                 :: conversion core

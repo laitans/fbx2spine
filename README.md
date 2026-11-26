@@ -139,17 +139,26 @@ git push origin v3.1.0
 
 压缩包内容：`FBX2Spine_CLI.exe`、`FBX2Spine_GUI.exe`、`libfbxsdk.dll`（运行时须与 exe 同目录）、`mapping/mixamo_mapping.txt`、README 与使用手册。
 
-### 首次使用前：配置 `FBX_SDK_URL` 密钥
+### 首次使用前：让 CI 能私下拿到 FBX SDK（一次性）
 
-FBX SDK 是 Autodesk 专有软件，不能放进仓库，CI 也没有公开下载渠道，所以需要把本机已安装的 SDK 打包托管到只有你能访问的地方，再将其直链配成仓库密钥：
+FBX SDK 是 Autodesk 专有软件，不能放进公开仓库，CI 也没有公开下载渠道。在**已安装 FBX SDK、且 `git push` 能正常登录 GitHub** 的机器上运行一次：
 
-1. 把本机 SDK 目录（含 `include/` 和 `lib/` 的那一层，例如 `C:\Program Files\Autodesk\FBX\FBX SDK\2020.3.9`）压缩成 zip；
-2. 上传到你的私有存储（OneDrive / 网盘直链、S3 预签名 URL、私有仓库的 Release 附件等，要求 `curl` 能直接下载）；
-3. 仓库 **Settings → Secrets and variables → Actions → New repository secret**，添加：
-   - `FBX_SDK_URL`：zip 的直链（**必填**）
-   - `FBX_SDK_SHA256`：zip 的 sha256（可选，用于下载后校验）
+```bat
+python scripts/setup_fbx_sdk_secret.py
+```
 
-未配置密钥时 CI 会在第一步直接报错并打印上述提示。也可以在仓库 **Actions** 页面手动 **Run workflow** 测试整条流程（此时只上传构建产物作为 artifact，不创建 Release）。
+脚本会自动完成：
+
+1. 从本机的 SDK 安装目录打出精简包（头文件 + x64 导入库 + `libfbxsdk.dll`，约 40 MB）；
+2. 在你的 GitHub 账号下创建一个**私有**仓库 `fbx-sdk-private`，把精简包推上去；
+3. 为这个私有仓库注册一把**只读**部署密钥，私钥以 secret `FBX_SDK_SSH_KEY` 存入本仓库；
+4. 把私有仓库地址写入本仓库的变量 `FBX_SDK_REPO`。
+
+脚本使用 Git 凭据管理器里已保存的 GitHub 登录。登录令牌只用于这一次的 API 请求，不打印、不落盘，也不会交给 CI；CI 拿到的只是一把只能读那一个私有仓库的只读密钥。脚本可以重复执行；想先看它会做什么，加 `--dry-run`。其它选项（`--sdk-dir`、`--zip`、`--token-env` 等）见 `python scripts/setup_fbx_sdk_secret.py --help`。
+
+> 备选方式：也可以自己把 SDK 目录压缩后托管到私有存储，并在仓库 **Settings → Secrets and variables → Actions** 里设置 `FBX_SDK_URL`（直链）和 `FBX_SDK_SHA256`（可选校验值）。工作流两种方式都支持。
+
+没做任何配置时，CI 会在第一步直接报错并提示运行上面的脚本。也可以在仓库 **Actions** 页面手动 **Run workflow** 测试整条流程（此时只上传构建产物作为 artifact，不创建 Release）。
 
 ## 快速开始（CLI）
 
@@ -302,6 +311,8 @@ FBX2Spine_GUI.exe --batch --input character.fbx --output output/character ^
 fbx2spine/
 ├── CMakeLists.txt
 ├── run_build.py              :: CMake + Ninja 构建脚本（绕开 MSBuild）
+├── .github/workflows/release.yml :: 打 tag 触发的发布 CI（编译 → 打包 → 挂到 Release）
+├── scripts/setup_fbx_sdk_secret.py :: 一次性配置：让 CI 能私下获取 FBX SDK
 ├── src/
 │   ├── App/                  :: 程序入口：CLI (main.cpp)、GUI (GUI.cpp)、3D 预览 (PreviewRenderer.cpp)
 │   ├── Core/                 :: 转换核心
