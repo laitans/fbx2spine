@@ -116,18 +116,23 @@ def build_minimal_zip(sdk_dir, source_zip, out_path):
             if not (sdk_dir / "include" / "fbxsdk.h").is_file():
                 raise SetupError(f"{sdk_dir} does not look like an FBX SDK root (no include/fbxsdk.h).")
             version = sdk_dir.name
-            for root, _dirs, files in os.walk(sdk_dir / "include"):
-                for name in files:
+            members = []
+            for root, dirs, files in os.walk(sdk_dir / "include"):
+                dirs.sort()
+                for name in sorted(files):
                     full = Path(root) / name
-                    dst.write(full, full.relative_to(sdk_dir).as_posix())
+                    members.append((full, full.relative_to(sdk_dir).as_posix()))
             for rel in SDK_LIB_FILES:
                 if (sdk_dir / rel).is_file():
-                    dst.write(sdk_dir / rel, rel)
+                    members.append((sdk_dir / rel, rel))
                 else:
                     missing.append(rel)
+            # A stable member order makes the archive byte-identical on re-runs.
+            for full, arcname in sorted(members, key=lambda pair: pair[1]):
+                dst.write(full, arcname)
         else:
             with zipfile.ZipFile(source_zip) as src:
-                names = [n for n in src.namelist() if not n.endswith("/")]
+                names = sorted(n for n in src.namelist() if not n.endswith("/"))
                 header = next((n for n in names if n.endswith("include/fbxsdk.h")), None)
                 if header is None:
                     raise SetupError(f"{source_zip}: include/fbxsdk.h was not found inside the zip.")
@@ -456,6 +461,13 @@ def ensure_private_repo(gh, owner, name):
     return repo
 
 
+def archives_equivalent(left, right):
+    """Same SDK files and sizes, regardless of member order or zip timestamps."""
+    with zipfile.ZipFile(left) as a, zipfile.ZipFile(right) as b:
+        return ({i.filename: i.file_size for i in a.infolist()}
+                == {i.filename: i.file_size for i in b.infolist()})
+
+
 def push_archive(token, user, repo_url, archive, version):
     """Commit the archive (plus a README) to the SDK repository. Keeps existing history."""
     env = git_auth_env(token, f"{user['login']} (fbx2spine setup)",
@@ -471,8 +483,13 @@ def push_archive(token, user, repo_url, archive, version):
             run_git(["checkout", "-q", "-B", "main", "FETCH_HEAD"], cwd=str(work))
         except SetupError:
             pass  # empty repository: the first push creates main
+        # Skip the large upload when the repository already holds the same SDK content.
+        remote_archives = sorted(work.glob("*.zip"))
+        if remote_archives and archives_equivalent(remote_archives[0], archive):
+            info("  archive already up to date in the private repository")
+            return
         # drop archives from earlier runs so the repository does not grow
-        for old in work.glob("*.zip"):
+        for old in remote_archives:
             old.unlink()
         shutil.copy2(archive, work / archive.name)
         (work / "README.md").write_text(
@@ -488,7 +505,18 @@ def push_archive(token, user, repo_url, archive, version):
             return
         run_git(["commit", "-q", "-m", f"FBX SDK {version} minimal archive"], cwd=str(work), extra_env=env)
         info("  pushing the archive (a few tens of MB) ...")
-        run_git(["push", "-q", "origin", "main"], cwd=str(work), extra_env=env)
+        for attempt in range(1, 4):
+            try:
+                run_git(["push", "-q", "origin", "main"], cwd=str(work), extra_env=env)
+                break
+            except SetupError as error:
+                transient = any(marker in str(error).lower() for marker in
+                                ("failed to connect", "timed out", "could not resolve",
+                                 "connection reset", "network is unreachable"))
+                if not transient or attempt == 3:
+                    raise
+                info(f"  network error while pushing, retrying ({attempt + 1}/3) ...")
+                time.sleep(5 * attempt)
 
 
 def install_deploy_key(gh, owner, name):
@@ -512,10 +540,14 @@ def store_in_project(gh, owner, repo, ssh_url, deploy_private_key):
         "encrypted_value": base64.b64encode(sealed).decode(),
         "key_id": public_key["key_id"],
     }, expected=(201, 204))
-    gh.call("PUT", f"/repos/{owner}/{repo}/actions/variables/{VARIABLE_NAME}", {
-        "name": VARIABLE_NAME,
-        "value": ssh_url,
-    }, expected=(201, 204))
+    # Repository variables are created with POST and updated with PATCH (a secret takes PUT,
+    # a variable does not). Ask first so re-runs update instead of failing.
+    variable_path = f"/repos/{owner}/{repo}/actions/variables"
+    exists = gh.call("GET", f"{variable_path}/{VARIABLE_NAME}", expected=(200, 404))
+    if exists is not None and "value" in exists:
+        gh.call("PATCH", f"{variable_path}/{VARIABLE_NAME}", {"value": ssh_url}, expected=(204,))
+    else:
+        gh.call("POST", variable_path, {"name": VARIABLE_NAME, "value": ssh_url}, expected=(201,))
 
 
 # ---------------------------------------------------------------------------
@@ -534,6 +566,9 @@ def main(argv=None):
     parser.add_argument("--sdk-repo", default="fbx-sdk-private", help="name of the private SDK repository")
     parser.add_argument("--login", help="GitHub account whose stored login to use (default: --owner)")
     parser.add_argument("--token-env", help="environment variable holding a GitHub token")
+    parser.add_argument("--skip-upload", action="store_true",
+                        help="assume the private repository already holds the SDK archive and skip git push "
+                             "(useful when github.com HTTPS is unreachable but the API works)")
     parser.add_argument("--dry-run", action="store_true", help="no network calls; build the archive only")
     args = parser.parse_args(argv)
 
@@ -587,7 +622,10 @@ def main(argv=None):
                     "This looks like the wrong account - nothing was changed.")
         info(f"  logged in  : {user['login']}")
         ensure_private_repo(gh, owner, args.sdk_repo)
-        push_archive(token, user, https_url, archive, version)
+        if args.skip_upload:
+            info("  skipping the SDK upload (--skip-upload); using the archive already in the private repo")
+        else:
+            push_archive(token, user, https_url, archive, version)
 
         # 3. deploy key
         info("[3/4] Registering a read-only deploy key ...")
