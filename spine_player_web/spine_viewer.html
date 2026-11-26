@@ -1,0 +1,1151 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Spine Animation Viewer - FBX2Spine</title>
+    <link rel="stylesheet" href="spine-player.css">
+    <style>
+        :root {
+            --bg: #0f0f1a;
+            --panel-bg: #1a1a2e;
+            --border: #2a2a4a;
+            --text: #ccc;
+            --text-dim: #888;
+            --accent: #00d4ff;
+            --accent2: #ff6b9d;
+            --input-bg: #12122a;
+            --hover: #252545;
+            --error: #ff5555;
+            --success: #55ff55;
+            --btn-hover: #00b8e0;
+        }
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body {
+            background: var(--bg);
+            color: var(--text);
+            font-family: 'Segoe UI', 'Microsoft YaHei', sans-serif;
+            height: 100vh;
+            display: flex;
+            flex-direction: column;
+            overflow: hidden;
+        }
+
+        .toolbar {
+            background: var(--panel-bg);
+            border-bottom: 1px solid var(--border);
+            padding: 8px 16px;
+            display: flex;
+            align-items: center;
+            gap: 12px;
+            flex-shrink: 0;
+            flex-wrap: wrap;
+            min-height: 48px;
+        }
+        .toolbar .title {
+            font-size: 16px;
+            font-weight: bold;
+            color: var(--accent);
+            white-space: nowrap;
+        }
+        .toolbar .sep {
+            width: 1px;
+            height: 24px;
+            background: var(--border);
+            margin: 0 4px;
+        }
+        .toolbar input[type="text"] {
+            padding: 6px 10px;
+            background: var(--input-bg);
+            border: 1px solid var(--border);
+            border-radius: 4px;
+            color: var(--text);
+            font-size: 13px;
+            outline: none;
+            min-width: 180px;
+        }
+        .toolbar input[type="text"]:focus { border-color: var(--accent); }
+        .toolbar button {
+            padding: 6px 14px;
+            background: var(--accent);
+            border: none;
+            border-radius: 4px;
+            color: #111;
+            font-size: 13px;
+            font-weight: bold;
+            cursor: pointer;
+            white-space: nowrap;
+        }
+        .toolbar button:hover { background: var(--btn-hover); }
+        .toolbar button.secondary {
+            background: transparent;
+            border: 1px solid var(--border);
+            color: var(--text);
+            font-weight: normal;
+        }
+        .toolbar button.secondary:hover { background: var(--hover); }
+        .toolbar button.accent2 { background: var(--accent2); }
+        .toolbar button.accent2:hover { background: #e85a8a; }
+        .toolbar button.small { padding: 4px 10px; font-size: 12px; }
+        .toolbar .file-label {
+            padding: 6px 14px;
+            background: transparent;
+            border: 1px dashed var(--border);
+            border-radius: 4px;
+            color: var(--text-dim);
+            font-size: 13px;
+            cursor: pointer;
+            white-space: nowrap;
+            transition: 0.2s;
+        }
+        .toolbar .file-label:hover {
+            border-color: var(--accent);
+            color: var(--accent);
+        }
+        .toolbar .file-label input { display: none; }
+        .toolbar .status {
+            font-size: 12px;
+            color: var(--text-dim);
+            margin-left: auto;
+        }
+        .toolbar .time-display {
+            font-family: 'Consolas', 'Courier New', monospace;
+            font-size: 14px;
+            font-weight: bold;
+            color: var(--accent);
+            background: var(--input-bg);
+            border: 1px solid var(--border);
+            border-radius: 4px;
+            padding: 4px 10px;
+            min-width: 110px;
+            text-align: center;
+            letter-spacing: 0.5px;
+        }
+        .toolbar .time-display .time-label {
+            color: var(--text-dim);
+            font-size: 11px;
+            font-weight: normal;
+            margin-right: 4px;
+        }
+
+        .main-area {
+            display: flex;
+            flex: 1;
+            overflow: hidden;
+        }
+        .player-wrapper {
+            flex: 1;
+            position: relative;
+            min-width: 0;
+        }
+        #player-container {
+            width: 100%;
+            height: 100%;
+        }
+
+        .side-panel {
+            width: 320px;
+            background: var(--panel-bg);
+            border-left: 1px solid var(--border);
+            display: flex;
+            flex-direction: column;
+            overflow: hidden;
+            flex-shrink: 0;
+        }
+        .side-panel.collapsed { width: 0; border: none; overflow: hidden; }
+        .side-panel .panel-header {
+            padding: 10px 12px;
+            font-size: 13px;
+            font-weight: bold;
+            color: var(--accent);
+            border-bottom: 1px solid var(--border);
+            flex-shrink: 0;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+        .side-panel .panel-tabs {
+            display: flex;
+            border-bottom: 1px solid var(--border);
+            flex-shrink: 0;
+        }
+        .side-panel .panel-tab {
+            flex: 1;
+            text-align: center;
+            padding: 8px;
+            font-size: 12px;
+            cursor: pointer;
+            color: var(--text-dim);
+            border-bottom: 2px solid transparent;
+        }
+        .side-panel .panel-tab.active {
+            color: var(--accent);
+            border-bottom-color: var(--accent);
+        }
+        .side-panel .panel-content {
+            flex: 1;
+            overflow-y: auto;
+            padding: 8px 12px;
+            font-size: 12px;
+        }
+        .side-panel .panel-content::-webkit-scrollbar {
+            width: 6px;
+        }
+        .side-panel .panel-content::-webkit-scrollbar-thumb {
+            background: var(--border);
+            border-radius: 3px;
+        }
+
+        .bone-tree { list-style: none; }
+        .bone-tree li {
+            padding: 3px 0;
+            cursor: pointer;
+            border-radius: 3px;
+            padding-left: 4px;
+        }
+        .bone-tree li:hover { background: var(--hover); }
+        .bone-tree li .bone-name { color: var(--text); }
+        .bone-tree li .bone-info { color: var(--text-dim); font-size: 11px; }
+        .bone-tree ul { padding-left: 18px; list-style: none; }
+
+        .data-row {
+            display: flex;
+            justify-content: space-between;
+            padding: 4px 0;
+            border-bottom: 1px solid var(--border);
+        }
+        .data-row .label { color: var(--text-dim); }
+        .data-row .value { color: var(--text); font-family: monospace; }
+
+        .slot-entry {
+            padding: 6px 8px;
+            margin: 4px 0;
+            background: var(--input-bg);
+            border-radius: 4px;
+            border: 1px solid var(--border);
+        }
+        .slot-entry .slot-name { color: var(--accent2); font-weight: bold; }
+        .slot-entry .slot-att { color: var(--text-dim); font-size: 11px; }
+
+        .anim-entry {
+            padding: 6px 8px;
+            margin: 4px 0;
+            background: var(--input-bg);
+            border-radius: 4px;
+            border: 1px solid var(--border);
+            cursor: pointer;
+        }
+        .anim-entry:hover { border-color: var(--accent); }
+        .anim-entry .anim-name { color: var(--accent); }
+        .anim-entry .anim-dur { color: var(--text-dim); font-size: 11px; }
+
+        .log-line {
+            padding: 2px 0;
+            font-family: monospace;
+            font-size: 11px;
+            border-bottom: 1px solid rgba(255,255,255,0.03);
+        }
+        .log-line.info { color: #8af; }
+        .log-line.warn { color: #fa3; }
+        .log-line.error { color: var(--error); }
+        .log-line.success { color: var(--success); }
+
+        .drag-overlay {
+            display: none;
+            position: absolute;
+            top: 0; left: 0; right: 0; bottom: 0;
+            background: rgba(0, 212, 255, 0.1);
+            border: 3px dashed var(--accent);
+            border-radius: 8px;
+            margin: 8px;
+            z-index: 100;
+            justify-content: center;
+            align-items: center;
+            font-size: 24px;
+            color: var(--accent);
+            pointer-events: none;
+        }
+        .drag-overlay.show { display: flex; }
+
+        .shortcut-hint {
+            color: var(--text-dim);
+            font-size: 11px;
+        }
+
+        .splash-overlay {
+            position: absolute;
+            top: 0; left: 0; right: 0; bottom: 0;
+            background: rgba(0,0,0,0.85);
+            z-index: 200;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+        }
+        .splash-overlay.hidden { display: none; }
+        .splash-box {
+            text-align: center;
+            max-width: 480px;
+            padding: 32px;
+        }
+        .splash-box h2 {
+            font-size: 36px;
+            color: var(--accent);
+            margin-bottom: 4px;
+        }
+        .splash-box .splash-sub {
+            color: var(--text-dim);
+            font-size: 15px;
+            margin-bottom: 28px;
+        }
+        .splash-methods {
+            display: flex;
+            gap: 16px;
+            margin-bottom: 24px;
+        }
+        .splash-method {
+            flex: 1;
+            background: var(--panel-bg);
+            border: 1px solid var(--border);
+            border-radius: 8px;
+            padding: 16px 12px;
+            text-align: center;
+        }
+        .splash-method-icon {
+            font-size: 28px;
+            margin-bottom: 8px;
+        }
+        .splash-method-title {
+            font-size: 14px;
+            font-weight: bold;
+            color: var(--text);
+            margin-bottom: 6px;
+        }
+        .splash-method-desc {
+            font-size: 11px;
+            color: var(--text-dim);
+            line-height: 1.5;
+        }
+        .splash-dismiss {
+            padding: 8px 32px;
+            background: var(--accent);
+            border: none;
+            border-radius: 4px;
+            color: #111;
+            font-size: 14px;
+            font-weight: bold;
+            cursor: pointer;
+        }
+        .splash-dismiss:hover { background: var(--btn-hover); }
+        .empty-state {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            height: 100%;
+            color: var(--text-dim);
+            font-size: 14px;
+            gap: 12px;
+        }
+        .empty-state-icon {
+            font-size: 48px;
+            opacity: 0.4;
+        }
+    </style>
+</head>
+<body>
+
+<!-- Drag overlay -->
+<div class="drag-overlay" id="drag-overlay">Drop files here to load</div>
+
+<!-- Toolbar -->
+<div class="toolbar">
+    <span class="title">Spine Viewer</span>
+    <span class="sep"></span>
+
+    <label class="file-label" id="main-load-btn" title="Select JSON + Atlas + PNG files at once" style="border-color:var(--accent);color:var(--accent);font-weight:bold;">
+        Select Files <input type="file" id="multi-file" accept=".json,.atlas,.png" multiple>
+    </label>
+    <span class="sep"></span>
+
+    <button class="accent2 small" id="refresh-btn" title="Reload previously loaded files from disk (Ctrl+R)">Refresh</button>
+    <span class="sep"></span>
+    <button class="secondary small" id="toggle-panel" title="Toggle info panel">Panel</button>
+    <button class="secondary small" id="fit-btn" title="Fit to view">Fit</button>
+    <button class="secondary small" id="reset-btn" title="Reset camera">Reset</button>
+    <span class="sep"></span>
+
+    <div class="time-display" id="time-display" title="Current animation time (seconds)">
+        <span class="time-label">t=</span><span id="time-value">0.000</span>s
+    </div>
+
+    <span class="status" id="status-text">Select JSON + Atlas + PNG files</span>
+</div>
+
+<!-- Main area -->
+<div class="main-area">
+    <div class="player-wrapper" id="player-wrapper">
+        <div id="player-container"></div>
+    </div>
+
+    <!-- Side panel -->
+    <div class="side-panel" id="side-panel">
+        <div class="panel-header">
+            <span>Inspector</span>
+            <button class="secondary small" id="close-panel">X</button>
+        </div>
+        <div class="panel-tabs">
+            <div class="panel-tab active" data-tab="data">Data</div>
+            <div class="panel-tab" data-tab="bones">Bones</div>
+            <div class="panel-tab" data-tab="log">Log</div>
+        </div>
+        <div class="panel-content" id="panel-content">
+            <div class="data-row"><span class="label">Status</span><span class="value" style="color:var(--text-dim)">No data loaded</span></div>
+            <div class="data-row"><span class="label">Hint</span><span class="value" style="color:var(--text-dim)">Load a Spine file set to see data</span></div>
+        </div>
+    </div>
+</div>
+
+<!-- Startup splash overlay -->
+<div class="splash-overlay" id="splash-overlay">
+    <div class="splash-box">
+        <h2>FBX2Spine</h2>
+        <p class="splash-sub">Spine 4.1 Animation Viewer</p>
+        <div class="splash-methods">
+            <div class="splash-method">
+                <div class="splash-method-icon">📁</div>
+                <div class="splash-method-title">Select Files</div>
+                <div class="splash-method-desc">Click <b style="color:var(--accent)">Select Files</b> and pick <b>.json</b> + <b>.atlas</b> + <b>.png</b> together</div>
+            </div>
+            <div class="splash-method">
+                <div class="splash-method-icon">🎯</div>
+                <div class="splash-method-title">Drag &amp; Drop</div>
+                <div class="splash-method-desc">Drag all 3 files into the player area</div>
+            </div>
+        </div>
+        <button class="splash-dismiss" id="splash-dismiss">Get Started</button>
+    </div>
+</div>
+
+<script src="spine-player.js"></script>
+<script>
+// Patch: restore per-segment triangle order on linked meshes.
+// Our converter exports depth-segment attachments (s1..sN) as linked meshes of
+// the s0 mesh so the deform timeline is shared (no per-segment duplication).
+// Each segment's own triangle order is carried in a custom "triangles" field
+// which standard runtimes ignore (they inherit the parent's order); after the
+// skeleton data is parsed we re-apply each segment's order for correct depth
+// sorting. The "timelines": true flag keeps deform inheritance intact.
+//
+// Additionally, s0 (plain mesh) carries "renderTriangles": the front-facing-
+// only list for its span. Spine draws slots serially, so a back-layer triangle
+// of an early-drawn slot paints over front faces of later slots (cross-slot
+// color blocks); rendering front faces only fixes that. Standard runtimes keep
+// using the full "triangles" (inherited by linked meshes) unchanged.
+(function() {
+    if (typeof spine === 'undefined' || !spine.SkeletonJson) return;
+    var proto = spine.SkeletonJson.prototype;
+    if (proto.__segmentPatch) return;
+    proto.__segmentPatch = true;
+    var origRead = proto.readSkeletonData;
+    proto.readSkeletonData = function(root) {
+        // Collect custom triangles before parse:
+        //   slotName -> attName -> { tris: [...], renderTris: [...] }
+        var custom = {};
+        if (root && root.skins) {
+            for (var si = 0; si < root.skins.length; si++) {
+                var atts = root.skins[si].attachments;
+                for (var slotName in atts) {
+                    var slotAtts = atts[slotName];
+                    for (var attName in slotAtts) {
+                        var a = slotAtts[attName];
+                        if (!a) continue;
+                        if (a.type === 'linkedmesh' && a.triangles && a.triangles.length) {
+                            if (!custom[slotName]) custom[slotName] = {};
+                            if (!custom[slotName][attName]) custom[slotName][attName] = {};
+                            custom[slotName][attName].tris = a.triangles;
+                        } else if (a.type === 'mesh' && a.renderTriangles && a.renderTriangles.length) {
+                            if (!custom[slotName]) custom[slotName] = {};
+                            if (!custom[slotName][attName]) custom[slotName][attName] = {};
+                            custom[slotName][attName].renderTris = a.renderTriangles;
+                        }
+                    }
+                }
+            }
+        }
+        var skeletonData = origRead.call(this, root);
+        if (skeletonData && Object.keys(custom).length) {
+            var restored = 0;
+            for (var k = 0; k < skeletonData.skins.length; k++) {
+                var skin = skeletonData.skins[k];
+                for (var slotIdx = 0; slotIdx < skin.attachments.length; slotIdx++) {
+                    var entries = skin.attachments[slotIdx];
+                    if (!entries) continue;
+                    var slot = skeletonData.slots[slotIdx];
+                    var slotCustom = slot ? custom[slot.name] : null;
+                    if (!slotCustom) continue;
+                    for (var name in entries) {
+                        var att = entries[name];
+                        if (!att) continue;
+                        var c = slotCustom[name];
+                        if (!c) continue;
+                        if (att.parentMesh && c.tris) {
+                            // linked segment mesh: restore its own order
+                            att.triangles = c.tris;
+                            restored++;
+                        } else if (c.renderTris && att.triangles &&
+                                   c.renderTris.length !== att.triangles.length) {
+                            // s0 parent mesh: render front faces only
+                            att.triangles = c.renderTris;
+                            restored++;
+                        }
+                    }
+                }
+            }
+            if (window.console) console.log('[segmentPatch] restored triangle order for ' + restored + ' meshes');
+        }
+        return skeletonData;
+    };
+})();
+</script>
+<script>
+(function() {
+    var statusText = document.getElementById('status-text');
+    var playerContainer = document.getElementById('player-container');
+    var sidePanel = document.getElementById('side-panel');
+    var panelContent = document.getElementById('panel-content');
+    var dragOverlay = document.getElementById('drag-overlay');
+    var timeValue = document.getElementById('time-value');
+    var currentPlayer = null;
+    var loadedData = null;
+    var loadedAtlas = null;
+    var logs = [];
+    var activeTab = 'data';
+    var lastJsonFile = null;
+    var lastAtlasFile = null;
+    var lastPngFile = null;
+    var lastHandles = null;
+    var timeUpdateRaf = null;
+
+    // Update the time display each frame via requestAnimationFrame
+    function updateTimeDisplay() {
+        try {
+            if (currentPlayer && currentPlayer.animationState) {
+                var cur = currentPlayer.animationState.getCurrent(0);
+                if (cur) {
+                    var t = cur.trackTime;
+                    var dur = cur.animation.duration || 0;
+                    // Wrap display time into [0, duration) so it resets on loop replay
+                    if (dur > 0) {
+                        t = t % dur;
+                        timeValue.textContent = t.toFixed(3) + ' / ' + dur.toFixed(3);
+                    } else {
+                        timeValue.textContent = t.toFixed(3);
+                    }
+                }
+            }
+        } catch(e) {}
+        timeUpdateRaf = requestAnimationFrame(updateTimeDisplay);
+    }
+
+    function setStatus(msg, isError) {
+        statusText.textContent = msg;
+        statusText.style.color = isError ? 'var(--error)' : 'var(--accent)';
+    }
+
+    function addLog(msg, type) {
+        type = type || 'info';
+        logs.push({msg: msg, type: type, time: new Date().toLocaleTimeString()});
+        if (logs.length > 200) logs.shift();
+        if (activeTab === 'log') renderPanel();
+    }
+
+    function renderPanel() {
+        if (activeTab === 'data') renderDataTab();
+        else if (activeTab === 'bones') renderBonesTab();
+        else if (activeTab === 'log') renderLogTab();
+    }
+
+    function renderDataTab() {
+        var html = '';
+        if (!loadedData) {
+            html += '<div class="data-row"><span class="label">Status</span><span class="value" style="color:var(--text-dim)">No JSON data loaded</span></div>';
+        } else {
+            html += '<div class="data-row"><span class="label">Spine Version</span><span class="value">' + (loadedData.skeleton ? loadedData.skeleton.spine : '?') + '</span></div>';
+            html += '<div class="data-row"><span class="label">Bones</span><span class="value">' + (loadedData.bones ? loadedData.bones.length : 0) + '</span></div>';
+            html += '<div class="data-row"><span class="label">Slots</span><span class="value">' + (loadedData.slots ? loadedData.slots.length : 0) + '</span></div>';
+            html += '<div class="data-row"><span class="label">Skins</span><span class="value">' + (loadedData.skins ? loadedData.skins.length : 0) + '</span></div>';
+            var animNames = loadedData.animations ? Object.keys(loadedData.animations) : [];
+            html += '<div class="data-row"><span class="label">Animations</span><span class="value">' + animNames.length + '</span></div>';
+            if (loadedData.animations) {
+                html += '<div style="margin-top:10px;font-weight:bold;color:var(--accent2)">Animations:</div>';
+                for (var aname of animNames) {
+                    var anim = loadedData.animations[aname];
+                    html += '<div class="anim-entry" data-anim="' + aname + '">';
+                    html += '<div class="anim-name">' + aname + '</div>';
+                    html += '<div class="anim-dur">Duration: ' + (anim.duration || '?') + 's | Bones animated: ' + (anim.bones ? Object.keys(anim.bones).length : 0) + '</div>';
+                    html += '</div>';
+                }
+                if (animNames.length === 0) {
+                    html += '<div style="color:var(--text-dim)">No animations found</div>';
+                }
+            }
+            html += '<div style="margin-top:10px;font-weight:bold;color:var(--accent)">Slots:</div>';
+            if (loadedData.slots) {
+                for (var i = 0; i < loadedData.slots.length; i++) {
+                    var slot = loadedData.slots[i];
+                    html += '<div class="slot-entry">';
+                    html += '<div class="slot-name">' + slot.name + '</div>';
+                    html += '<div class="slot-att">Attachment: ' + (slot.attachment || 'none') + ' | Bone: ' + (slot.bone || '?') + '</div>';
+                    html += '</div>';
+                }
+            }
+        }
+
+        if (loadedAtlas) {
+            html += '<div style="margin-top:10px;font-weight:bold;color:var(--accent)">Atlas:</div>';
+            var lines = loadedAtlas.split('\n');
+            for (var li = 0; li < Math.min(lines.length, 10); li++) {
+                if (lines[li].trim()) {
+                    html += '<div style="font-size:10px;color:var(--text-dim);font-family:monospace">' + escapeHtml(lines[li]) + '</div>';
+                }
+            }
+            if (lines.length > 10) html += '<div style="color:var(--text-dim)">... (' + lines.length + ' lines total)</div>';
+        }
+
+        panelContent.innerHTML = html;
+    }
+
+    function renderBonesTab() {
+        var html = '';
+        if (!loadedData || !loadedData.bones) {
+            html += '<div class="data-row"><span class="label">No data</span></div>';
+        } else {
+            var bonesByParent = {};
+            for (var i = 0; i < loadedData.bones.length; i++) {
+                var b = loadedData.bones[i];
+                var pname = b.parent || '__root__';
+                if (!bonesByParent[pname]) bonesByParent[pname] = [];
+                bonesByParent[pname].push(b);
+            }
+            html += renderBoneTree('__root__', bonesByParent, 0);
+        }
+        panelContent.innerHTML = html;
+    }
+
+    function renderBoneTree(parentName, map, depth) {
+        var children = map[parentName] || [];
+        if (children.length === 0) return '';
+        var html = '<ul class="bone-tree">';
+        for (var i = 0; i < children.length; i++) {
+            var b = children[i];
+            html += '<li>';
+            html += '<span class="bone-name">' + b.name + '</span>';
+            html += ' <span class="bone-info">('
+                + (b.x !== undefined ? 'x:' + round2(b.x) + ' ' : '')
+                + (b.y !== undefined ? 'y:' + round2(b.y) + ' ' : '')
+                + (b.rotation !== undefined ? 'r:' + round2(b.rotation) : '')
+                + ')</span>';
+            html += renderBoneTree(b.name, map, depth + 1);
+            html += '</li>';
+        }
+        html += '</ul>';
+        return html;
+    }
+
+    function renderLogTab() {
+        var html = '';
+        if (logs.length === 0) {
+            html += '<div style="color:var(--text-dim)">No log entries</div>';
+        } else {
+            for (var i = logs.length - 1; i >= 0; i--) {
+                var l = logs[i];
+                html += '<div class="log-line ' + l.type + '">[' + l.time + '] ' + escapeHtml(l.msg) + '</div>';
+            }
+        }
+        panelContent.innerHTML = html;
+    }
+
+    function escapeHtml(str) {
+        return String(str).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+    }
+
+    function round2(v) {
+        if (typeof v !== 'number') return v;
+        return v.toFixed(2);
+    }
+
+    function createPlayerWithUrls(jsonUrl, atlasUrl) {
+        playerContainer.innerHTML = '';
+
+        var autoShot = new URLSearchParams(window.location.search).get('autoshot') === '1';
+        currentPlayer = new spine.SpinePlayer("player-container", {
+            jsonUrl: jsonUrl,
+            atlasUrl: atlasUrl,
+            animation: "animation",
+            showControls: true,
+            backgroundColor: "#0f0f1a",
+            defaultMix: 0.2,
+            alpha: true,
+            premultipliedAlpha: true,
+            preserveDrawingBuffer: autoShot,
+            viewport: {
+                debugRender: false,
+                padLeft: "0%",
+                padRight: "0%",
+                padTop: "0%",
+                padBottom: "0%"
+            },
+            success: function(player) {
+                // Expose to window for CDP/automation access
+                window.currentPlayer = player;
+                setStatus('Loaded successfully');
+                addLog('Spine player loaded successfully!', 'success');
+                // Start the time display update loop
+                if (timeUpdateRaf) cancelAnimationFrame(timeUpdateRaf);
+                updateTimeDisplay();
+                try {
+                    var skeleton = player.skeleton;
+                    if (skeleton) {
+                        addLog('Skeleton: ' + skeleton.data.name + ' | Bones: ' + skeleton.bones.length, 'success');
+                        addLog('Slots: ' + skeleton.slots.length, 'success');
+                    }
+                    var state = player.animationState;
+                    if (state) {
+                        var current = state.getCurrent(0);
+                        if (current) addLog('Playing: ' + current.animation.name + ' (' + current.animation.duration.toFixed(2) + 's)', 'success');
+                    }
+                } catch(e) {
+                    addLog('Debug: ' + e.message, 'warn');
+                }
+                // Seek to specific time and optionally pause (for verification)
+                var seekParam = new URLSearchParams(window.location.search).get('seek');
+                if (seekParam !== null) {
+                    var seekTime = parseFloat(seekParam);
+                    try {
+                        var st = player.animationState;
+                        var cur = st.getCurrent(0);
+                        if (cur) {
+                            cur.trackTime = seekTime;
+                            st.update(0);
+                            st.apply(player.skeleton);
+                            player.skeleton.updateWorldTransform();
+                            addLog('Seeked to t=' + seekTime.toFixed(3) + 's', 'success');
+                        }
+                    } catch(seekErr) {
+                        addLog('Seek error: ' + seekErr.message, 'warn');
+                    }
+                }
+                // Auto-pause after seek for screenshot verification
+                if (new URLSearchParams(window.location.search).get('pause') === '1') {
+                    try { player.pause(); } catch(e) {}
+                }
+                // Auto-screenshot mode: wait for animation to render, then upload canvas
+                if (new URLSearchParams(window.location.search).get('autoshot') === '1') {
+                    addLog('Auto-screenshot scheduled in 4s...', 'info');
+                    setTimeout(function() {
+                        try {
+                            var canvas = document.querySelector('#player-container canvas');
+                            if (!canvas) {
+                                addLog('No canvas found', 'error');
+                                fetch('/save-shot', {method:'POST', body:'ERROR: no canvas'}).catch(function(){});
+                                return;
+                            }
+                            addLog('Canvas size: ' + canvas.width + 'x' + canvas.height, 'info');
+                            // Use requestAnimationFrame to capture right after a render
+                            requestAnimationFrame(function() {
+                                requestAnimationFrame(function() {
+                                    var dataUrl = canvas.toDataURL('image/png');
+                                    var base64 = dataUrl.split(',')[1];
+                                    addLog('Screenshot data length: ' + base64.length, 'info');
+                                    fetch('/save-shot', {
+                                        method: 'POST',
+                                        body: base64,
+                                        headers: {'Content-Type': 'text/plain'}
+                                    }).then(function(r) {
+                                        addLog('Screenshot uploaded: HTTP ' + r.status, 'success');
+                                    }).catch(function(err) {
+                                        addLog('Upload failed: ' + err.message, 'error');
+                                    });
+                                });
+                            });
+                        } catch(e) {
+                            addLog('Screenshot error: ' + e.message, 'error');
+                            fetch('/save-shot', {method:'POST', body:'ERROR: ' + e.message}).catch(function(){});
+                        }
+                    }, 4000);
+                }
+            },
+            error: function(player, reason) {
+                setStatus('Error: ' + reason, true);
+                addLog('Player error: ' + reason, 'error');
+            }
+        });
+    }
+
+    function loadFromFiles(jsonFile, atlasFile, pngFile) {
+        if (!jsonFile) {
+            setStatus('No JSON file selected', true);
+            return;
+        }
+        lastJsonFile = jsonFile;
+        lastAtlasFile = atlasFile;
+        lastPngFile = pngFile;
+        setStatus('Loading files...');
+        playerContainer.innerHTML = '';
+
+        var jsonBlobUrl = URL.createObjectURL(jsonFile);
+
+        if (atlasFile && pngFile) {
+            var pngBlobUrl = URL.createObjectURL(pngFile);
+            var pngUuid = pngBlobUrl.substring(pngBlobUrl.lastIndexOf('/') + 1);
+
+            var atlasReader = new FileReader();
+            atlasReader.onload = function(ev) {
+                loadedAtlas = ev.target.result;
+                addLog('Atlas loaded: ' + loadedAtlas.split('\n').length + ' lines', 'success');
+
+                var firstNewline = loadedAtlas.indexOf('\n');
+                var firstLineEnd = firstNewline >= 0 ? firstNewline : loadedAtlas.length;
+                var modifiedAtlas = pngUuid + loadedAtlas.substring(firstLineEnd);
+
+                var modifiedBlob = new Blob([modifiedAtlas], {type: 'text/plain'});
+                var atlasBlobUrl = URL.createObjectURL(modifiedBlob);
+
+                createPlayerWithUrls(jsonBlobUrl, atlasBlobUrl);
+            };
+            atlasReader.onerror = function() {
+                addLog('Atlas read error', 'error');
+            };
+            atlasReader.readAsText(atlasFile);
+        } else if (atlasFile) {
+            var atlasBlobUrl = URL.createObjectURL(atlasFile);
+            var ar2 = new FileReader();
+            ar2.onload = function(ev) {
+                loadedAtlas = ev.target.result;
+                addLog('Atlas loaded: ' + loadedAtlas.split('\n').length + ' lines', 'success');
+            };
+            ar2.readAsText(atlasFile);
+            createPlayerWithUrls(jsonBlobUrl, atlasBlobUrl);
+        } else {
+            addLog('No atlas file - textures may not load', 'warn');
+            createPlayerWithUrls(jsonBlobUrl, null);
+        }
+
+        var jsonReader = new FileReader();
+        jsonReader.onload = function(e) {
+            try {
+                loadedData = JSON.parse(e.target.result);
+                addLog('JSON parsed: ' + (loadedData.bones ? loadedData.bones.length : 0) + ' bones', 'success');
+                renderPanel();
+            } catch(err) {
+                addLog('JSON parse error: ' + err.message, 'error');
+            }
+        };
+        jsonReader.readAsText(jsonFile);
+    }
+
+    // ----- Event handlers -----
+
+    document.getElementById('multi-file').addEventListener('change', function(e) {
+        var files = e.target.files;
+        if (files.length === 0) return;
+
+        var jsonFile = null, atlasFile = null, pngFile = null;
+        for (var i = 0; i < files.length; i++) {
+            var f = files[i];
+            var ext = f.name.split('.').pop().toLowerCase();
+            if (ext === 'json' && !jsonFile) jsonFile = f;
+            else if ((ext === 'atlas' || ext === 'txt') && !atlasFile) atlasFile = f;
+            else if (ext === 'png' && !pngFile) pngFile = f;
+        }
+
+        if (!jsonFile) {
+            setStatus('No .json file found in selection', true);
+            addLog('No .json found. Files: ' + Array.from(files).map(function(f){return f.name;}).join(', '), 'error');
+            return;
+        }
+
+        var names = [jsonFile.name];
+        if (atlasFile) names.push(atlasFile.name);
+        if (pngFile) names.push(pngFile.name);
+        addLog('Loading: ' + names.join(', '), 'info');
+
+        if (!atlasFile) addLog('No .atlas file - skeleton will show but textures may not load', 'warn');
+        if (!pngFile) addLog('No .png file - textures may not render', 'warn');
+
+        loadFromFiles(jsonFile, atlasFile, pngFile);
+
+        if (e.target.files && e.target.files[0] && e.target.files[0].getAsFileSystemHandle) {
+            var handlePromises = [];
+            for (var j = 0; j < e.target.files.length; j++) {
+                handlePromises.push(e.target.files[j].getAsFileSystemHandle());
+            }
+            Promise.all(handlePromises).then(function(handles) {
+                var jsonH = null, atlasH = null, pngH = null;
+                for (var k = 0; k < handles.length; k++) {
+                    var h = handles[k];
+                    if (!h || h.kind !== 'file') continue;
+                    var n = h.name.toLowerCase();
+                    if (n.endsWith('.json') && !jsonH) jsonH = h;
+                    else if ((n.endsWith('.atlas') || n.endsWith('.txt')) && !atlasH) atlasH = h;
+                    else if (n.endsWith('.png') && !pngH) pngH = h;
+                }
+                if (jsonH) {
+                    lastHandles = {json: jsonH, atlas: atlasH, png: pngH};
+                    addLog('File handles saved for refresh', 'success');
+                }
+            }).catch(function() {});
+        }
+    });
+
+    // Drag and drop
+    var playerWrapper = document.getElementById('player-wrapper');
+    var dragCounter = 0;
+
+    playerWrapper.addEventListener('dragenter', function(e) {
+        e.preventDefault();
+        dragCounter++;
+        dragOverlay.classList.add('show');
+    });
+    playerWrapper.addEventListener('dragleave', function(e) {
+        e.preventDefault();
+        dragCounter--;
+        if (dragCounter <= 0) {
+            dragCounter = 0;
+            dragOverlay.classList.remove('show');
+        }
+    });
+    playerWrapper.addEventListener('dragover', function(e) { e.preventDefault(); });
+    playerWrapper.addEventListener('drop', function(e) {
+        e.preventDefault();
+        dragCounter = 0;
+        dragOverlay.classList.remove('show');
+
+        var files = e.dataTransfer.files;
+        if (!files.length) return;
+
+        var jsonFile = null, atlasFile = null, pngFile = null;
+        for (var i = 0; i < files.length; i++) {
+            var f = files[i];
+            var ext = f.name.split('.').pop().toLowerCase();
+            if (ext === 'json' && !jsonFile) jsonFile = f;
+            else if ((ext === 'atlas' || ext === 'txt') && !atlasFile) atlasFile = f;
+            else if (ext === 'png' && !pngFile) pngFile = f;
+        }
+
+        if (jsonFile) {
+            addLog('Drop: JSON=' + jsonFile.name + (atlasFile ? ' Atlas=' + atlasFile.name : '') + (pngFile ? ' PNG=' + pngFile.name : ''), 'info');
+            loadFromFiles(jsonFile, atlasFile, pngFile);
+
+            if (e.dataTransfer.items && e.dataTransfer.items[0].getAsFileSystemHandle) {
+                var handlePromises = [];
+                for (var j = 0; j < e.dataTransfer.items.length; j++) {
+                    handlePromises.push(e.dataTransfer.items[j].getAsFileSystemHandle());
+                }
+                Promise.all(handlePromises).then(function(handles) {
+                    var jsonH = null, atlasH = null, pngH = null;
+                    for (var k = 0; k < handles.length; k++) {
+                        var h = handles[k];
+                        if (!h || h.kind !== 'file') continue;
+                        var n = h.name.toLowerCase();
+                        if (n.endsWith('.json') && !jsonH) jsonH = h;
+                        else if ((n.endsWith('.atlas') || n.endsWith('.txt')) && !atlasH) atlasH = h;
+                        else if (n.endsWith('.png') && !pngH) pngH = h;
+                    }
+                    if (jsonH) {
+                        lastHandles = {json: jsonH, atlas: atlasH, png: pngH};
+                        addLog('File handles saved for refresh', 'success');
+                    }
+                }).catch(function() {});
+            }
+        } else {
+            setStatus('Drop a .json file to load', true);
+        }
+    });
+
+    // Panel toggle
+    document.getElementById('toggle-panel').addEventListener('click', function() {
+        sidePanel.classList.toggle('collapsed');
+    });
+    document.getElementById('close-panel').addEventListener('click', function() {
+        sidePanel.classList.add('collapsed');
+    });
+
+    // Tab switching
+    document.querySelectorAll('.panel-tab').forEach(function(tab) {
+        tab.addEventListener('click', function() {
+            document.querySelectorAll('.panel-tab').forEach(function(t) { t.classList.remove('active'); });
+            tab.classList.add('active');
+            activeTab = tab.dataset.tab;
+            renderPanel();
+        });
+    });
+
+    // Fit and Reset
+    document.getElementById('fit-btn').addEventListener('click', function() {
+        if (currentPlayer && currentPlayer.fitToView) {
+            currentPlayer.fitToView();
+            addLog('Fit to view');
+        }
+    });
+    document.getElementById('reset-btn').addEventListener('click', function() {
+        location.reload();
+    });
+
+    // Refresh - reload previously loaded files from disk
+    async function refreshDefaultFiles() {
+        if (lastHandles) {
+            try {
+                var jsonFile = await lastHandles.json.getFile();
+                var atlasFile = lastHandles.atlas ? await lastHandles.atlas.getFile() : null;
+                var pngFile = lastHandles.png ? await lastHandles.png.getFile() : null;
+                setStatus('Refreshing...');
+                addLog('Refreshing (handle): ' + jsonFile.name + (atlasFile ? ', ' + atlasFile.name : '') + (pngFile ? ', ' + pngFile.name : ''), 'info');
+                loadFromFiles(jsonFile, atlasFile, pngFile);
+                return;
+            } catch(e) {
+                addLog('Handle refresh failed: ' + e.message, 'warn');
+                lastHandles = null;
+            }
+        }
+
+        if (window.showOpenFilePicker) {
+            try {
+                setStatus('Select files to refresh...');
+                addLog('Opening file picker for refresh (File System Access API)', 'info');
+                var handles = await window.showOpenFilePicker({multiple: true});
+                var jsonH = null, atlasH = null, pngH = null;
+                for (var h of handles) {
+                    var n = h.name.toLowerCase();
+                    if (n.endsWith('.json') && !jsonH) jsonH = h;
+                    else if ((n.endsWith('.atlas') || n.endsWith('.txt')) && !atlasH) atlasH = h;
+                    else if (n.endsWith('.png') && !pngH) pngH = h;
+                }
+                if (!jsonH) {
+                    setStatus('No .json file in selection', true);
+                    return;
+                }
+                lastHandles = {json: jsonH, atlas: atlasH, png: pngH};
+                var jf = await jsonH.getFile();
+                var af = atlasH ? await atlasH.getFile() : null;
+                var pf = pngH ? await pngH.getFile() : null;
+                setStatus('Refreshing...');
+                addLog('Refreshing: ' + jf.name + (af ? ', ' + af.name : '') + (pf ? ', ' + pf.name : ''), 'info');
+                loadFromFiles(jf, af, pf);
+                return;
+            } catch(e) {
+                if (e.name === 'AbortError') return;
+                addLog('showOpenFilePicker error: ' + e.message, 'warn');
+            }
+        }
+
+        var fileInput = document.getElementById('multi-file');
+        fileInput.value = '';
+        addLog('Re-selecting files for refresh (browser does not support File System Access API)', 'info');
+        fileInput.click();
+    }
+
+    document.getElementById('refresh-btn').addEventListener('click', refreshDefaultFiles);
+
+    // Keyboard shortcuts
+    document.addEventListener('keydown', function(e) {
+        if (e.target.tagName === 'INPUT') return;
+        if (e.ctrlKey && e.key.toLowerCase() === 'r') {
+            e.preventDefault();
+            refreshDefaultFiles();
+            return;
+        }
+        switch(e.key.toLowerCase()) {
+            case ' ':
+                e.preventDefault();
+                if (currentPlayer && currentPlayer.togglePlay) currentPlayer.togglePlay();
+                break;
+            case 'f':
+                if (currentPlayer && currentPlayer.fitToView) currentPlayer.fitToView();
+                break;
+            case 'p':
+                sidePanel.classList.toggle('collapsed');
+                break;
+            case 'arrowleft':
+                if (currentPlayer && currentPlayer.animationState) {
+                    var t = currentPlayer.animationState.getCurrent(0);
+                    if (t) currentPlayer.animationState.getCurrent(0).trackTime = Math.max(0, t.trackTime - 0.1);
+                }
+                break;
+            case 'arrowright':
+                if (currentPlayer && currentPlayer.animationState) {
+                    var t2 = currentPlayer.animationState.getCurrent(0);
+                    if (t2) t2.trackTime = Math.min(t2.animation.duration, t2.trackTime + 0.1);
+                }
+                break;
+        }
+    });
+
+    // Splash overlay
+    var splashOverlay = document.getElementById('splash-overlay');
+    document.getElementById('splash-dismiss').addEventListener('click', function() {
+        splashOverlay.classList.add('hidden');
+    });
+
+    // Show empty state when nothing loaded
+    playerContainer.innerHTML = '<div class="empty-state"><div class="empty-state-icon">No Animation Loaded</div><div>Use the toolbar file pickers or drag & drop files here</div></div>';
+
+    addLog('Spine Player Web initialized - offline ready.', 'success');
+    addLog('Click "Select Files" in toolbar (pick .json + .atlas + .png at once), or drag them here.', 'info');
+    addLog('Shortcuts: Space=Play/Pause, F=Fit, P=Panel, Ctrl+R=Refresh, Left/Right=Scrub', 'info');
+
+    // Auto-load default file when URL contains ?auto=1
+    // Allows browser automation to skip manual file picker.
+    (function autoLoadDefault() {
+        var params = new URLSearchParams(window.location.search);
+        if (params.get('auto') !== '1') return;
+
+        var baseName = params.get('name') || 'Samba Dancing';
+        addLog('Auto-loading: ' + baseName, 'info');
+        setStatus('Auto-loading ' + baseName + '...');
+
+        var nocache = {cache: 'no-store'};
+        Promise.all([
+            fetch(baseName + '.json', nocache).then(function(r) { return r.blob(); }),
+            fetch(baseName + '.atlas', nocache).then(function(r) { return r.text(); }),
+            fetch(baseName + '.png', nocache).then(function(r) { return r.blob(); })
+        ]).then(function(results) {
+            var jsonBlob = results[0];
+            var atlasText = results[1];
+            var pngBlob = results[2];
+
+            var jsonBlobUrl = URL.createObjectURL(jsonBlob);
+            var pngBlobUrl = URL.createObjectURL(pngBlob);
+            var pngUuid = pngBlobUrl.substring(pngBlobUrl.lastIndexOf('/') + 1);
+
+            // Rewrite atlas first line to point to the blob URL uuid
+            var firstNewline = atlasText.indexOf('\n');
+            var firstLineEnd = firstNewline >= 0 ? firstNewline : atlasText.length;
+            var modifiedAtlas = pngUuid + atlasText.substring(firstLineEnd);
+            var modifiedBlob = new Blob([modifiedAtlas], {type: 'text/plain'});
+            var atlasBlobUrl = URL.createObjectURL(modifiedBlob);
+
+            // Also parse JSON for panel display
+            var jsonReader = new FileReader();
+            jsonReader.onload = function(e) {
+                try {
+                    loadedData = JSON.parse(e.target.result);
+                    addLog('JSON parsed: ' + (loadedData.bones ? loadedData.bones.length : 0) + ' bones', 'success');
+                    renderPanel();
+                } catch(err) {
+                    addLog('JSON parse error: ' + err.message, 'error');
+                }
+            };
+            jsonReader.readAsText(jsonBlob);
+
+            loadedAtlas = atlasText;
+            createPlayerWithUrls(jsonBlobUrl, atlasBlobUrl);
+        }).catch(function(err) {
+            addLog('Auto-load failed: ' + err.message, 'error');
+            setStatus('Auto-load failed: ' + err.message, true);
+        });
+    })();
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,76 @@
+# Mixamo Bone Mapping
+# Format: FBX_Bone_Name -> Spine_Bone_Name
+# Use _IGNORE_ to exclude a bone from the output
+
+Hips -> root
+Spine -> spine
+Spine1 -> spine1
+Spine2 -> spine2
+Neck -> neck
+Head -> head
+
+LeftShoulder -> leftShoulder
+LeftArm -> leftArm
+LeftForeArm -> leftForeArm
+LeftHand -> leftHand
+
+RightShoulder -> rightShoulder
+RightArm -> rightArm
+RightForeArm -> rightForeArm
+RightHand -> rightHand
+
+LeftUpLeg -> leftThigh
+LeftLeg -> leftShin
+LeftFoot -> leftFoot
+LeftToeBase -> leftToe
+
+RightUpLeg -> rightThigh
+RightLeg -> rightShin
+RightFoot -> rightFoot
+RightToeBase -> rightToe
+
+# Finger bones - ignored for 2D animation
+LeftHandThumb1 -> _IGNORE_
+LeftHandThumb2 -> _IGNORE_
+LeftHandThumb3 -> _IGNORE_
+LeftHandThumb4 -> _IGNORE_
+LeftHandIndex1 -> _IGNORE_
+LeftHandIndex2 -> _IGNORE_
+LeftHandIndex3 -> _IGNORE_
+LeftHandIndex4 -> _IGNORE_
+LeftHandMiddle1 -> _IGNORE_
+LeftHandMiddle2 -> _IGNORE_
+LeftHandMiddle3 -> _IGNORE_
+LeftHandMiddle4 -> _IGNORE_
+LeftHandRing1 -> _IGNORE_
+LeftHandRing2 -> _IGNORE_
+LeftHandRing3 -> _IGNORE_
+LeftHandRing4 -> _IGNORE_
+LeftHandPinky1 -> _IGNORE_
+LeftHandPinky2 -> _IGNORE_
+LeftHandPinky3 -> _IGNORE_
+LeftHandPinky4 -> _IGNORE_
+
+RightHandThumb1 -> _IGNORE_
+RightHandThumb2 -> _IGNORE_
+RightHandThumb3 -> _IGNORE_
+RightHandThumb4 -> _IGNORE_
+RightHandIndex1 -> _IGNORE_
+RightHandIndex2 -> _IGNORE_
+RightHandIndex3 -> _IGNORE_
+RightHandIndex4 -> _IGNORE_
+RightHandMiddle1 -> _IGNORE_
+RightHandMiddle2 -> _IGNORE_
+RightHandMiddle3 -> _IGNORE_
+RightHandMiddle4 -> _IGNORE_
+RightHandRing1 -> _IGNORE_
+RightHandRing2 -> _IGNORE_
+RightHandRing3 -> _IGNORE_
+RightHandRing4 -> _IGNORE_
+RightHandPinky1 -> _IGNORE_
+RightHandPinky2 -> _IGNORE_
+RightHandPinky3 -> _IGNORE_
+RightHandPinky4 -> _IGNORE_
+
+# Facial bones - ignored
+HeadTop_End -> _IGNORE_

@@ -1,0 +1,66 @@
+# ===== 构建输出 =====
+/build*/
+/out/
+/dist/
+/install/
+*.obj
+*.pdb
+*.ilk
+*.idb
+*.exe
+*.exp
+*.lib
+!libs/glfw/lib/*.lib
+CMakeCache.txt
+CMakeFiles/
+cmake_install.cmake
+compile_commands.json
+.ninja_deps
+.ninja_log
+.ninja_token
+build.ninja
+rules.ninja
+CPackConfig.cmake
+CPackSourceConfig.cmake
+
+# ===== 本地归档与临时产物 =====
+/_local/
+/verify_shots/
+/output*/
+/*.png
+/*.json
+/*.atlas
+*.log
+imgui.ini
+__pycache__/
+*.pyc
+
+# ===== 样例与导出资源（含第三方版权素材，禁止入库）=====
+*.fbx
+*.FBX
+
+# ===== FBX SDK（Autodesk 专有软件，需自行下载）=====
+/libs/fbx-sdk/
+
+# ===== Node（仓库不依赖）=====
+/node_modules/
+/package.json
+/package-lock.json
+
+# ===== 编辑器 / 本地工具 =====
+/.vs/
+/.vscode/
+/.idea/
+/CMakeSettings.json
+/.codegraph/
+/.codeartsdoer/
+/.workbuddy/
+/.merkle-snapshot.json
+.DS_Store
+Thumbs.db
+
+# ===== Spine 播放器：只跟踪三个文件，调试脚本/截图/日志/Chrome profile 一律忽略 =====
+/spine_player_web/*
+!/spine_player_web/spine_viewer.html
+!/spine_player_web/spine-player.js
+!/spine_player_web/spine-player.css
