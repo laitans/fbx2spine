@@ -142,7 +142,6 @@ jobs:
           cp build/Release/libfbxsdk.dll      "dist/${name}/"
           cp mapping/mixamo_mapping.txt       "dist/${name}/mapping/"
           cp README.md                        "dist/${name}/"
-          cp README.en.md                     "dist/${name}/"
           cp docs/使用手册.md                  "dist/${name}/docs/"
           # The zip must land in dist/ - the upload and release steps below pick up dist/*.zip.
           (cd dist && 7z a "${name}.zip" "${name}" > /dev/null)
