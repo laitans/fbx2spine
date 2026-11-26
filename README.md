@@ -19,6 +19,7 @@
 - [工作原理](#工作原理)
 - [环境要求](#环境要求)
 - [从源码构建](#从源码构建)
+- [发布 Release（tag 触发 CI 自动构建）](#发布-release-tag-触发-ci-自动构建)
 - [快速开始（CLI）](#快速开始cli)
 - [CLI 参数详解](#cli-参数详解)
 - [GUI 使用](#gui-使用)
@@ -123,6 +124,30 @@ python run_build.py FBX2Spine_GUI    :: 编译 GUI（可同时写多个目标）
 | `BUILD_GUI` | `ON` | 构建图形界面版 |
 | `BUILD_TESTS` | `OFF` | 构建 GTest 单元测试（需要已安装 GTest） |
 | `FBX_SDK_ROOT` | 自动探测 | FBX SDK 根目录 |
+
+## 发布 Release（tag 触发 CI 自动构建）
+
+仓库自带 GitHub Actions 工作流（[`.github/workflows/release.yml`](.github/workflows/release.yml)）：推送 `v` 开头的 tag 时，会在 GitHub 的 Windows 构建机上编译 CLI 和 GUI，并把压缩包自动挂到该 tag 的 Release 上：
+
+```bat
+git tag v3.1.0
+git push origin v3.1.0
+:: CI 跑完后，在仓库 Releases 页得到 FBX2Spine-v3.1.0-win64.zip
+```
+
+压缩包内容：`FBX2Spine_CLI.exe`、`FBX2Spine_GUI.exe`、`libfbxsdk.dll`（运行时须与 exe 同目录）、`mapping/mixamo_mapping.txt`、README 与使用手册。
+
+### 首次使用前：配置 `FBX_SDK_URL` 密钥
+
+FBX SDK 是 Autodesk 专有软件，不能放进仓库，CI 也没有公开下载渠道，所以需要把本机已安装的 SDK 打包托管到只有你能访问的地方，再将其直链配成仓库密钥：
+
+1. 把本机 SDK 目录（含 `include/` 和 `lib/` 的那一层，例如 `C:\Program Files\Autodesk\FBX\FBX SDK\2020.3.9`）压缩成 zip；
+2. 上传到你的私有存储（OneDrive / 网盘直链、S3 预签名 URL、私有仓库的 Release 附件等，要求 `curl` 能直接下载）；
+3. 仓库 **Settings → Secrets and variables → Actions → New repository secret**，添加：
+   - `FBX_SDK_URL`：zip 的直链（**必填**）
+   - `FBX_SDK_SHA256`：zip 的 sha256（可选，用于下载后校验）
+
+未配置密钥时 CI 会在第一步直接报错并打印上述提示。也可以在仓库 **Actions** 页面手动 **Run workflow** 测试整条流程（此时只上传构建产物作为 artifact，不创建 Release）。
 
 ## 快速开始（CLI）
 
